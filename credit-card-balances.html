@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Credit Card Balances (Minimal)</title>
+  <style>
+    :root { --bg:#0b1220; --card:#121a2b; --muted:#7d89a8; --text:#e8eefc; --accent:#4f7dff; --danger:#ff5a6e; --ring:#233356;}
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, 'Helvetica Neue', Arial, 'Noto Sans', 'Apple Color Emoji', 'Segoe UI Emoji'; background: linear-gradient(180deg, var(--bg), #0a1020); color: var(--text); }
+    .wrap { max-width: 900px; margin: 0 auto; padding: 24px; }
+    header { display:flex; gap:12px; align-items:center; margin-bottom: 16px; }
+    header .logo { width:36px; height:36px; border-radius:12px; display:grid; place-items:center; background: var(--card); border:1px solid var(--ring); }
+    h1 { font-size: 20px; margin: 0; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .grid { display: grid; gap: 12px; grid-template-columns: repeat(12, 1fr); }
+    .summary > div, .card, .panel { background: var(--card); border: 1px solid var(--ring); border-radius: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+    .summary > div { padding: 14px; }
+    .summary .label { color: var(--muted); font-size: 12px; }
+    .summary .value { font-size: 22px; font-weight: 700; margin-top: 2px; }
+    .summary { margin-bottom: 12px; }
+    .panel { padding: 14px; }
+    .row { display: grid; gap: 8px; grid-template-columns: 1fr 120px 140px 120px; }
+    input, button { font: inherit; }
+    input[type=text], input[type=number] { width: 100%; padding: 10px 12px; border-radius: 10px; background: #0b1324; color: var(--text); border: 1px solid var(--ring); outline: none; }
+    input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,125,255,.2); }
+    button { padding: 10px 12px; border-radius: 10px; border: 1px solid transparent; cursor: pointer; background: var(--accent); color: white; }
+    button.secondary { background: #202b44; color: var(--text); border-color: var(--ring); }
+    button.ghost { background: transparent; border-color: var(--ring); color: var(--text); }
+    button.danger { background: var(--danger); }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    .help { font-size: 12px; color: var(--muted); margin-left: 8px; }
+    .notice { font-size: 13px; color: #ffd3d8; background: rgba(255,90,110,.08); border:1px solid rgba(255,90,110,.35); padding: 8px 10px; border-radius: 10px; }
+    .list { display: grid; gap: 10px; margin-top: 10px; }
+    .card { padding: 12px; display: grid; gap: 8px; }
+    .card-head { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+    .card-title { font-weight: 600; }
+    .badge { font-size: 11px; color: var(--muted); }
+    .actions { display:flex; gap:8px; flex-wrap: wrap; }
+    .edit-grid { display: grid; gap: 8px; grid-template-columns: 1fr 120px 140px auto auto; align-items: end; }
+    .footer { display:flex; justify-content: space-between; align-items:center; margin-top: 12px; }
+    @media (max-width: 760px) {
+      .row { grid-template-columns: 1fr; }
+      .edit-grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo" aria-hidden="true">💳</div>
+      <div>
+        <h1>Credit Card Balances</h1>
+        <div class="muted">Store up to 10 cards in your browser (localStorage). No server, no libraries.</div>
+      </div>
+    </header>
+
+    <!-- Summary -->
+    <div class="grid summary">
+      <div style="grid-column: span 4;">
+        <div class="label">Total Balance</div>
+        <div id="total" class="value">$0.00</div>
+      </div>
+      <div style="grid-column: span 4;">
+        <div class="label">Cards Stored</div>
+        <div id="count" class="value">0 / 10</div>
+      </div>
+      <div style="grid-column: span 4;">
+        <div class="label">Average Balance</div>
+        <div id="avg" class="value">$0.00</div>
+      </div>
+    </div>
+
+    <!-- Add panel -->
+    <div class="panel">
+      <form id="add-form">
+        <div class="row">
+          <div>
+            <label class="label" for="name">Card name</label>
+            <input id="name" type="text" placeholder="e.g., Chase Sapphire" required>
+          </div>
+          <div>
+            <label class="label" for="last4">Last four <span class="help">(optional)</span></label>
+            <input id="last4" type="text" inputmode="numeric" maxlength="4" placeholder="1234">
+          </div>
+          <div>
+            <label class="label" for="balance">Balance (USD)</label>
+            <input id="balance" type="number" min="0" step="0.01" placeholder="0.00" required>
+          </div>
+          <div style="display:flex; gap:8px; align-items:end">
+            <button id="add-btn" type="submit">Add</button>
+            <button id="reset-btn" type="button" class="secondary">Reset</button>
+          </div>
+        </div>
+      </form>
+      <div id="msg" style="margin-top:10px; display:none;" class="notice"></div>
+    </div>
+
+    <!-- List -->
+    <div id="list" class="list" aria-live="polite"></div>
+
+    <div class="footer">
+      <div class="muted">Stored in <code>localStorage</code>. Clearing browser data removes it.</div>
+      <div class="actions">
+        <button id="clear-all" class="ghost">Clear all</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function(){
+      const STORAGE_KEY = "cc_balances_v1";
+
+      /** Helpers **/
+      const $ = (sel, root=document) => root.querySelector(sel);
+      const el = (tag, props={}, ...children) => {
+        const node = document.createElement(tag);
+        Object.assign(node, props);
+        for (const c of children) node.append(c);
+        return node;
+      };
+      const fmtUSD = (v) => new Intl.NumberFormat("en-US", { style:"currency", currency:"USD", maximumFractionDigits:2 }).format(Number.isFinite(v)?v:0);
+      const clampMoney = (n) => Math.max(0, Math.round((Number(n)||0)*100)/100);
+      const cleanLast4 = (s) => String(s||'').replace(/\\D/g, '').slice(-4);
+      const masked = (l4) => l4 ? `•••• •••• •••• ${l4}` : '';
+
+      /** State **/
+      let items = load();
+
+      /** DOM refs **/
+      const form = $("#add-form");
+      const nameI = $("#name");
+      const last4I = $("#last4");
+      const balI = $("#balance");
+      const addBtn = $("#add-btn");
+      const resetBtn = $("#reset-btn");
+      const list = $("#list");
+      const msg = $("#msg");
+      const clearAllBtn = $("#clear-all");
+      const totalEl = $("#total");
+      const countEl = $("#count");
+      const avgEl = $("#avg");
+
+      /** Init **/
+      render();
+      form.addEventListener("submit", onAdd);
+      resetBtn.addEventListener("click", onReset);
+      clearAllBtn.addEventListener("click", onClearAll);
+
+      function load(){
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const arr = raw ? JSON.parse(raw) : [];
+          return Array.isArray(arr) ? arr : [];
+        } catch(e){ return []; }
+      }
+      function save(){
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); } catch(e){ /* ignore */ }
+      }
+
+      function setMessage(text){
+        if(!text){ msg.style.display = "none"; msg.textContent = ""; return; }
+        msg.textContent = text;
+        msg.style.display = "block";
+      }
+
+      function validate({name, last4, balance}){
+        if(!name || !name.trim()) return "Enter a card name.";
+        const l4 = cleanLast4(last4);
+        if(l4 && l4.length !== 4) return "Last four must be 4 digits or leave blank.";
+        const num = Number(balance);
+        if(!Number.isFinite(num)) return "Balance must be a number.";
+        if(num < 0) return "Balance cannot be negative.";
+        return null;
+      }
+
+      function onAdd(e){
+        e.preventDefault();
+        if(items.length >= 10){ setMessage("Limit reached: 10 cards max."); return; }
+        const draft = { name: nameI.value, last4: last4I.value, balance: balI.value };
+        const err = validate(draft);
+        if(err){ setMessage(err); return; }
+        const it = {
+          id: crypto?.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2),
+          name: draft.name.trim(),
+          last4: cleanLast4(draft.last4),
+          balance: clampMoney(Number(draft.balance))
+        };
+        items = [it, ...items].slice(0, 10);
+        save();
+        form.reset();
+        setMessage("");
+        render();
+      }
+
+      function onReset(){
+        form.reset();
+        setMessage("");
+        nameI.focus();
+      }
+
+      function onClearAll(){
+        if(confirm("Clear all stored balances?")){
+          items = [];
+          save();
+          render();
+        }
+      }
+
+      function render(){
+        // Summary
+        const total = items.reduce((s,it)=>s+(Number(it.balance)||0), 0);
+        totalEl.textContent = fmtUSD(total);
+        countEl.textContent = items.length + " / 10";
+        avgEl.textContent = fmtUSD(items.length ? total/items.length : 0);
+
+        // Add form state
+        addBtn.disabled = items.length >= 10;
+
+        // List
+        list.innerHTML = "";
+        if(items.length === 0){
+          list.append(el("div", { className: "muted", style:"text-align:center;padding:18px;border:1px dashed var(--ring);border-radius:12px;" },
+            "No cards yet. Add your first card above."
+          ));
+          return;
+        }
+
+        for(const it of items){
+          const card = el("div", { className: "card" });
+          const head = el("div", { className: "card-head" });
+          const titleWrap = el("div", {});
+          const title = el("div", { className: "card-title", textContent: it.name });
+          const badge = el("div", { className: "badge", textContent: masked(it.last4) });
+          titleWrap.append(title, badge);
+          const rhs = el("div", {});
+          const amount = el("div", { className: "card-title", textContent: fmtUSD(it.balance) });
+          rhs.append(amount);
+          head.append(titleWrap, rhs);
+
+          const actions = el("div", { className: "actions" });
+          const editBtn = el("button", { className: "secondary", textContent: "Edit", onclick: () => startEdit(it.id) });
+          const delBtn = el("button", { className: "danger", textContent: "Delete", onclick: () => removeItem(it.id) });
+          actions.append(editBtn, delBtn);
+
+          card.append(head, actions);
+          list.append(card);
+        }
+      }
+
+      function startEdit(id){
+        // Replace the card DOM with an inline editor
+        const idx = items.findIndex(x=>x.id===id);
+        if(idx<0) return;
+        const it = items[idx];
+
+        // find the corresponding .card element
+        const card = Array.from(list.children)[idx];
+        card.innerHTML = "";
+
+        const grid = el("div", { className: "edit-grid" });
+
+        const nameE = el("div", {});
+        nameE.append(el("label", { className: "label", textContent: "Card name" }));
+        const nameI2 = el("input", { type:"text", value: it.name });
+        nameE.append(nameI2);
+
+        const last4E = el("div", {});
+        last4E.append(el("label", { className: "label", textContent: "Last four" }));
+        const last4I2 = el("input", { type:"text", value: it.last4, maxLength:4, inputMode:"numeric" });
+        last4E.append(last4I2);
+
+        const balE = el("div", {});
+        balE.append(el("label", { className: "label", textContent: "Balance (USD)" }));
+        const balI2 = el("input", { type:"number", value: it.balance, min:"0", step:"0.01" });
+        balE.append(balI2);
+
+        const saveB = el("button", { textContent: "Save" });
+        const cancelB = el("button", { textContent: "Cancel", className: "secondary" });
+
+        saveB.onclick = () => {
+          const draft = { name: nameI2.value, last4: last4I2.value, balance: balI2.value };
+          const err = validate(draft);
+          if(err){ setMessage(err); return; }
+          items[idx] = {
+            ...it,
+            name: draft.name.trim(),
+            last4: cleanLast4(draft.last4),
+            balance: clampMoney(Number(draft.balance))
+          };
+          save();
+          setMessage("");
+          render();
+        };
+        cancelB.onclick = () => { setMessage(""); render(); };
+
+        grid.append(nameE, last4E, balE, saveB, cancelB);
+        card.append(grid);
+      }
+
+      function removeItem(id){
+        items = items.filter(x=>x.id!==id);
+        save();
+        render();
+      }
+    })();
+  </script>
+</body>
+</html>
