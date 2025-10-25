@@ -1,0 +1,812 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Credit Card Balances • Payments & APR Projection</title>
+  <style>
+    :root {
+      --bg:#0b1220; --card:#121a2b; --muted:#7d89a8; --text:#e8eefc;
+      --accent:#4f7dff; --danger:#ff5a6e; --ring:#233356; --grid:#1a2740; --ok:#21cc8d; --tooltip:#0b1324; --shadow:rgba(0,0,0,.35);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Arial;
+      background: linear-gradient(180deg, var(--bg), #0a1020); color: var(--text);
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 24px; }
+    header { display:flex; gap:12px; align-items:center; margin-bottom: 16px; }
+    header .logo { width:40px; height:40px; border-radius:12px; display:grid; place-items:center; background: var(--card); border:1px solid var(--ring); font-size: 20px; }
+    h1 { font-size: 22px; margin: 0; }
+    h2 { font-size: 16px; margin: 0 0 8px 0; color: #c7d4f8; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .grid { display: grid; gap: 12px; grid-template-columns: repeat(12, 1fr); }
+    .summary > div, .card, .panel {
+      background: var(--card); border: 1px solid var(--ring); border-radius: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.25);
+    }
+    .summary > div { padding: 14px; }
+    .summary .label { color: var(--muted); font-size: 12px; }
+    .summary .value { font-size: 22px; font-weight: 700; margin-top: 2px; }
+    .summary { margin-bottom: 12px; }
+    .panel { padding: 14px; }
+    .form-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom: 6px; }
+    .row { display: grid; gap: 8px; grid-template-columns: 1.6fr 0.9fr 1fr 0.9fr 0.8fr auto; align-items:end; }
+    input, button, select { font: inherit; }
+    input[type=text], input[type=number], input[type=date], select {
+      width: 100%; padding: 11px 12px; border-radius: 12px; background: #0b1324; color: var(--text); border: 1px solid var(--ring); outline: none;
+    }
+    input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,125,255,.2); }
+    .field { position: relative; }
+    .field .label { color: var(--muted); font-weight: 600; font-size: 12px; display:block; margin: 0 0 6px; }
+    .suffix { position: absolute; right: 10px; bottom: 10px; pointer-events:none; color:#9bb0df; font-size:12px; }
+    button { padding: 11px 12px; border-radius: 12px; border: 1px solid transparent; cursor: pointer; background: var(--accent); color: white; }
+    button.secondary { background: #202b44; color: var(--text); border-color: var(--ring); }
+    button.ghost { background: transparent; border-color: var(--ring); color: var(--text); }
+    button.danger { background: var(--danger); }
+    button.ok { background: var(--ok); color:#042e1e; }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    .help { font-size: 12px; color: var(--muted); margin-left: 6px; }
+    .notice { font-size: 13px; color: #ffd3d8; background: rgba(255,90,110,.08); border:1px solid rgba(255,90,110,.35); padding: 8px 10px; border-radius: 10px; }
+    .list { display: grid; gap: 10px; margin-top: 10px; }
+    .card { padding: 12px; display: grid; gap: 8px; }
+    .card-head { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+    .card-title { font-weight: 700; }
+    .badge { font-size: 11px; color: var(--muted); }
+    .actions { display:flex; gap:8px; flex-wrap: wrap; }
+    .mini { display:grid; gap:8px; grid-template-columns: 1fr 0.6fr auto; align-items:end; }
+    .edit-grid { display: grid; gap: 8px; grid-template-columns: 1.2fr 0.8fr 0.9fr 0.8fr 0.8fr auto auto; align-items: end; }
+    .footer { display:flex; justify-content: space-between; align-items:center; margin-top: 12px; }
+    /* Chart */
+    .chart-panel { display:grid; gap:10px; }
+    .chart-head { display:grid; gap:8px; grid-template-columns: 1.3fr 1fr 0.7fr 0.8fr 0.9fr 0.9fr auto; align-items:end; }
+    .chart-wrap { position: relative; width: 100%; height: 380px; background:#0b1324; border:1px solid var(--ring); border-radius:12px; padding: 8px; }
+    canvas { width: 100%; height: 100%; display: block; }
+    .chart-meta { font-size: 12px; color: var(--muted); }
+    .proj-note { font-size: 12px; color: #c9d6ff; margin-top: 2px; }
+    .warn { color: #ffb8c2; }
+    .tooltip {
+      position: absolute; min-width: 180px; max-width: 260px; padding: 8px 10px; border-radius: 10px;
+      background: var(--tooltip); border:1px solid var(--ring); color: var(--text);
+      box-shadow: 0 8px 16px var(--shadow); font-size: 12px; pointer-events: none; display:none;
+      transform: translate(-50%, -110%);
+    }
+    .tooltip .row { display:flex; justify-content:space-between; gap:10px; grid-template-columns:none; }
+    .tooltip .label { color:#9bb0df; }
+    /* Ticker grid */
+    .ticker-panel { background: var(--card); border:1px dashed var(--ring); border-radius: 12px; padding: 10px; }
+    .ticker-head { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom: 6px; }
+    .ticker-grid { display:grid; gap:6px; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); }
+    .tick { display:flex; align-items:center; gap:6px; background:#0b1324; border:1px solid var(--ring); padding:6px 8px; border-radius:10px; }
+    .tick input { transform: translateY(1px); }
+    @media (max-width: 980px) {
+      .row { grid-template-columns: 1fr 1fr; }
+      .edit-grid { grid-template-columns: 1fr 1fr; }
+      .chart-head { grid-template-columns: 1fr 1fr; }
+      .mini { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo" aria-hidden="true">💳</div>
+      <div>
+        <h1>Credit Cards • Payments & APR Projection</h1>
+        <div class="muted">Store up to 10 cards locally. Add APR and a consistent monthly payment per card, then project balances with optional extra-payment tickers.</div>
+      </div>
+    </header>
+
+    <!-- Summary -->
+    <div class="grid summary">
+      <div style="grid-column: span 4;">
+        <div class="label">Total Balance</div>
+        <div id="total" class="value">$0.00</div>
+      </div>
+      <div style="grid-column: span 4;">
+        <div class="label">Cards Stored</div>
+        <div id="count" class="value">0 / 10</div>
+      </div>
+      <div style="grid-column: span 4;">
+        <div class="label">Average Balance</div>
+        <div id="avg" class="value">$0.00</div>
+      </div>
+    </div>
+
+    <!-- Add panel -->
+    <div class="panel">
+      <div class="form-head">
+        <h2>New Card</h2>
+        <div class="muted">Tip: keep APR and payment realistic to see accurate payoff curves.</div>
+      </div>
+      <form id="add-form">
+        <div class="row">
+          <div class="field">
+            <label class="label" for="name">Card name</label>
+            <input id="name" type="text" placeholder="e.g., Chase Sapphire" required>
+          </div>
+          <div class="field">
+            <label class="label" for="last4">Last four <span class="help">(optional)</span></label>
+            <input id="last4" type="text" inputmode="numeric" maxlength="4" placeholder="1234">
+          </div>
+          <div class="field">
+            <label class="label" for="balance">Balance</label>
+            <input id="balance" type="number" min="0" step="0.01" placeholder="0.00" required>
+            <span class="suffix">USD</span>
+          </div>
+          <div class="field">
+            <label class="label" for="apr">APR</label>
+            <input id="apr" type="number" min="0" max="200" step="0.01" placeholder="24.99" required>
+            <span class="suffix">%</span>
+          </div>
+          <div class="field">
+            <label class="label" for="pay">Monthly payment</label>
+            <input id="pay" type="number" min="0" step="0.01" placeholder="150.00" required>
+            <span class="suffix">USD</span>
+          </div>
+          <div style="display:flex; gap:8px; align-items:end">
+            <button id="add-btn" type="submit">Add</button>
+            <button id="reset-btn" type="button" class="secondary">Reset</button>
+          </div>
+        </div>
+      </form>
+      <div id="msg" style="margin-top:10px; display:none;" class="notice"></div>
+    </div>
+
+    <!-- Current Cards -->
+    <div class="panel" style="margin-top:12px;">
+      <h2 style="margin-bottom:8px;">Current Cards</h2>
+      <div id="list" class="list" aria-live="polite"></div>
+    </div>
+
+    <!-- Projection panel -->
+    <div class="panel chart-panel" style="margin-top:12px;">
+      <h2>Projection</h2>
+      <div class="chart-head">
+        <div class="field">
+          <label class="label" for="proj-card">Card to project</label>
+          <select id="proj-card"></select>
+        </div>
+        <div class="field">
+          <label class="label" for="proj-start">Start date</label>
+          <input id="proj-start" type="date">
+        </div>
+        <div class="field">
+          <label class="label" for="proj-months">Months</label>
+          <input id="proj-months" type="number" min="1" max="360" step="1" value="36">
+        </div>
+        <div class="field">
+          <label class="label" for="proj-apr">APR override</label>
+          <input id="proj-apr" type="number" min="0" max="200" step="0.01" placeholder="leave blank">
+          <span class="suffix">%</span>
+        </div>
+        <div class="field">
+          <label class="label" for="proj-pay">Payment override</label>
+          <input id="proj-pay" type="number" min="0" step="0.01" placeholder="leave blank">
+          <span class="suffix">USD/mo</span>
+        </div>
+        <div class="field">
+          <label class="label" for="proj-extra">Extra recurring</label>
+          <input id="proj-extra" type="number" min="0" step="0.01" value="0">
+          <span class="suffix">USD/mo</span>
+        </div>
+        <div style="display:flex; gap:8px; align-items:end">
+          <button id="plot-btn" type="button">Plot</button>
+          <button id="today-btn" type="button" class="secondary">Today</button>
+        </div>
+      </div>
+      <div id="proj-note" class="proj-note"></div>
+
+      <!-- Ticker (scheduled extra payments) -->
+      <div class="ticker-panel">
+        <div class="ticker-head">
+          <div class="field" style="min-width:180px;">
+            <label class="label" for="ticker-amt">Ticker amount</label>
+            <input id="ticker-amt" type="number" min="0" step="0.01" value="50">
+            <span class="suffix">USD</span>
+          </div>
+          <div class="muted">Click months below to add a one-off extra payment of the amount above.</div>
+          <div style="flex:1"></div>
+          <div class="actions">
+            <button id="tick-all" class="secondary" type="button">Select all</button>
+            <button id="tick-none" class="secondary" type="button">Clear</button>
+          </div>
+        </div>
+        <div id="ticker-grid" class="ticker-grid"></div>
+      </div>
+
+      <div class="chart-wrap">
+        <canvas id="chart" aria-label="Projected balance chart" role="img"></canvas>
+        <div id="tooltip" class="tooltip"></div>
+      </div>
+      <div id="chart-meta" class="chart-meta">Choose a card and click Plot to see payoff projection with payments.</div>
+    </div>
+
+    <div class="footer">
+      <div class="muted">Stored in <code>localStorage</code>. Clearing browser data removes it.</div>
+      <div class="actions">
+        <button id="clear-all" class="ghost">Clear all</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function(){
+      const STORAGE_KEY = "cc_balances_v1";
+
+      /** Helpers **/
+      const $ = (sel, root=document) => root.querySelector(sel);
+      const el = (tag, props={}, ...children) => {
+        const node = document.createElement(tag);
+        Object.assign(node, props);
+        for (const c of children) node.append(c);
+        return node;
+      };
+      const fmtUSD = (v) => new Intl.NumberFormat("en-US", { style:"currency", currency:"USD", maximumFractionDigits:2 }).format(Number.isFinite(v)?v:0);
+      const clampMoney = (n) => Math.max(0, Math.round((Number(n)||0)*100)/100);
+      const cleanLast4 = (s) => String(s||'').replace(/\\D/g, '').slice(-4);
+      const masked = (l4) => l4 ? `•••• •••• •••• ${l4}` : '';
+
+      /** State **/
+      let items = load();
+      let lastChart = null; // {points:[{x,y,idx}], dates, values, info, pad, W, H}
+
+      /** DOM refs **/
+      const form = $("#add-form");
+      const nameI = $("#name");
+      const last4I = $("#last4");
+      const balI = $("#balance");
+      const aprI = $("#apr");
+      const payI = $("#pay");
+      const addBtn = $("#add-btn");
+      const resetBtn = $("#reset-btn");
+      const msg = $("#msg");
+
+      const list = $("#list");
+      const clearAllBtn = $("#clear-all");
+      const totalEl = $("#total");
+      const countEl = $("#count");
+      const avgEl = $("#avg");
+
+      // Projection refs
+      const projCardSel = $("#proj-card");
+      const projStartI = $("#proj-start");
+      const projMonthsI = $("#proj-months");
+      const projAprI = $("#proj-apr");
+      const projPayI = $("#proj-pay");
+      const projExtraI = $("#proj-extra");
+      const plotBtn = $("#plot-btn");
+      const todayBtn = $("#today-btn");
+      const chartCanvas = $("#chart");
+      const chartMeta = $("#chart-meta");
+      const projNote = $("#proj-note");
+      const tooltip = $("#tooltip");
+
+      // Ticker grid
+      const tickerAmtI = $("#ticker-amt");
+      const tickerGrid = $("#ticker-grid");
+      const tickAllBtn = $("#tick-all");
+      const tickNoneBtn = $("#tick-none");
+      let tickerSelected = new Set(); // month indices (1..N)
+
+      /** Init **/
+      render();
+      populateProjSelect();
+      buildTickerGrid();
+      form.addEventListener("submit", onAdd);
+      resetBtn.addEventListener("click", onReset);
+      clearAllBtn.addEventListener("click", onClearAll);
+      plotBtn.addEventListener("click", plot);
+      todayBtn.addEventListener("click", () => {
+        const d = new Date();
+        projStartI.value = d.toISOString().slice(0,10);
+      });
+      if(!projStartI.value){ todayBtn.click(); }
+      window.addEventListener("resize", () => drawChart()); // redraw using lastChart
+      projMonthsI.addEventListener("change", () => { buildTickerGrid(); plot(); });
+      tickAllBtn.addEventListener("click", () => {
+        const n = getMonths();
+        tickerSelected = new Set(Array.from({length:n}, (_,i)=>i+1));
+        updateTickerUI();
+      });
+      tickNoneBtn.addEventListener("click", () => { tickerSelected.clear(); updateTickerUI(); });
+
+      // Hover interactivity
+      chartCanvas.addEventListener("mousemove", onHover);
+      chartCanvas.addEventListener("mouseleave", () => { tooltip.style.display = "none"; drawChart(); });
+
+      function load(){
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const arr = raw ? JSON.parse(raw) : [];
+          // migrate: ensure apr/pay exist
+          return (Array.isArray(arr) ? arr : []).map(x => ({
+            ...x,
+            apr: Number.isFinite(x.apr) ? x.apr : 0,
+            pay: Number.isFinite(x.pay) ? x.pay : 0
+          }));
+        } catch(e){ return []; }
+      }
+      function save(){
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); } catch(e){ /* ignore */ }
+      }
+
+      function setMessage(text){
+        if(!text){ msg.style.display = "none"; msg.textContent = ""; return; }
+        msg.textContent = text;
+        msg.style.display = "block";
+      }
+
+      function validate({name, last4, balance, apr, pay}){
+        if(!name || !name.trim()) return "Enter a card name.";
+        const l4 = cleanLast4(last4);
+        if(l4 && l4.length !== 4) return "Last four must be 4 digits or leave blank.";
+        const num = Number(balance);
+        if(!Number.isFinite(num)) return "Balance must be a number.";
+        if(num < 0) return "Balance cannot be negative.";
+        const aprNum = Number(apr);
+        if(!Number.isFinite(aprNum) || aprNum < 0 || aprNum > 200) return "APR must be between 0 and 200%.";
+        const payNum = Number(pay);
+        if(!Number.isFinite(payNum) || payNum < 0) return "Monthly payment must be ≥ 0.";
+        return null;
+      }
+
+      function onAdd(e){
+        e.preventDefault();
+        if(items.length >= 10){ setMessage("Limit reached: 10 cards max."); return; }
+        const draft = { name: nameI.value, last4: last4I.value, balance: balI.value, apr: aprI.value, pay: payI.value };
+        const err = validate(draft);
+        if(err){ setMessage(err); return; }
+        const it = {
+          id: crypto?.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2),
+          name: draft.name.trim(),
+          last4: cleanLast4(draft.last4),
+          balance: clampMoney(Number(draft.balance)),
+          apr: Number(draft.apr),
+          pay: clampMoney(Number(draft.pay))
+        };
+        items = [it, ...items].slice(0, 10);
+        save();
+        form.reset();
+        setMessage("");
+        render();
+        populateProjSelect();
+      }
+
+      function onReset(){
+        form.reset();
+        setMessage("");
+        nameI.focus();
+      }
+
+      function onClearAll(){
+        if(confirm("Clear all stored balances?")){
+          items = [];
+          save();
+          render();
+          populateProjSelect();
+          clearChart();
+          tickerSelected.clear();
+          buildTickerGrid();
+        }
+      }
+
+      function render(){
+        // Summary
+        const total = items.reduce((s,it)=>s+(Number(it.balance)||0), 0);
+        totalEl.textContent = fmtUSD(total);
+        countEl.textContent = items.length + " / 10";
+        avgEl.textContent = fmtUSD(items.length ? total/items.length : 0);
+
+        // Add form state
+        addBtn.disabled = items.length >= 10;
+
+        // List
+        list.innerHTML = "";
+        if(items.length === 0){
+          list.append(el("div", { className: "muted", style:"text-align:center;padding:18px;border:1px dashed var(--ring);border-radius:12px;" },
+            "No cards yet. Add your first card above."
+          ));
+          return;
+        }
+
+        items.forEach((it, idx) => {
+          const card = el("div", { className: "card" });
+          const head = el("div", { className: "card-head" });
+          const titleWrap = el("div", {});
+          const title = el("div", { className: "card-title", textContent: it.name });
+          const badge = el("div", { className: "badge", textContent: [masked(it.last4), `${(it.apr||0).toFixed(2)}% APR`, `${fmtUSD(it.pay||0)}/mo`].filter(Boolean).join(" • ") });
+          titleWrap.append(title, badge);
+          const rhs = el("div", {});
+          const amount = el("div", { className: "card-title", textContent: fmtUSD(it.balance) });
+          rhs.append(amount);
+          head.append(titleWrap, rhs);
+
+          const actions = el("div", { className: "actions" });
+          const editBtn = el("button", { className: "secondary", textContent: "Edit", onclick: () => startEdit(it.id) });
+          const projBtn = el("button", { className: "ghost", textContent: "Project", onclick: () => { selectForProjection(it.id); plot(); } });
+          const delBtn = el("button", { className: "danger", textContent: "Delete", onclick: () => removeItem(it.id) });
+          actions.append(editBtn, projBtn, delBtn);
+
+          // Inline monthly payment adjuster
+          const mini = el("div", { className: "mini" });
+          const miniLabel = el("div", { className: "muted", style:"align-self:center" });
+          miniLabel.textContent = "Monthly payment";
+          const miniInput = el("input", { type:"number", min:"0", step:"0.01", value: (it.pay||0).toFixed(2) });
+          const miniSave = el("button", { className:"ok", textContent:"Update" });
+          const doUpdate = () => {
+            const val = clampMoney(Number(miniInput.value));
+            if(!Number.isFinite(val) || val < 0) { setMessage("Monthly payment must be ≥ 0."); return; }
+            items[idx].pay = val;
+            save();
+            render(); // re-render badges
+            if(projCardSel.value === it.id && !projPayI.value.trim()) { plot(); }
+            setMessage("");
+          };
+          miniSave.addEventListener("click", doUpdate);
+          miniInput.addEventListener("keydown", (ev) => { if(ev.key === "Enter") doUpdate(); });
+          mini.append(miniLabel, miniInput, miniSave);
+
+          card.append(head, actions, mini);
+          list.append(card);
+        });
+      }
+
+      function startEdit(id){
+        const idx = items.findIndex(x=>x.id===id);
+        if(idx<0) return;
+        const it = items[idx];
+        const card = Array.from(list.children)[idx];
+        card.innerHTML = "";
+
+        const grid = el("div", { className: "edit-grid" });
+
+        const nameE = el("div", {});
+        nameE.append(el("label", { className: "label", textContent: "Card name" }));
+        const nameI2 = el("input", { type:"text", value: it.name });
+        nameE.append(nameI2);
+
+        const last4E = el("div", {});
+        last4E.append(el("label", { className: "label", textContent: "Last four" }));
+        const last4I2 = el("input", { type:"text", value: it.last4, maxLength:4, inputMode:"numeric" });
+        last4E.append(last4I2);
+
+        const balE = el("div", {});
+        balE.append(el("label", { className: "label", textContent: "Balance (USD)" }));
+        const balI2 = el("input", { type:"number", value: it.balance, min:"0", step:"0.01" });
+        balE.append(balI2);
+
+        const aprE = el("div", {});
+        aprE.append(el("label", { className: "label", textContent: "APR %" }));
+        const aprI2 = el("input", { type:"number", value: (it.apr||0).toFixed(2), min:"0", max:"200", step:"0.01" });
+        aprE.append(aprI2);
+
+        const payE = el("div", {});
+        payE.append(el("label", { className: "label", textContent: "Monthly payment (USD)" }));
+        const payI2 = el("input", { type:"number", value: (it.pay||0).toFixed(2), min:"0", step:"0.01" });
+        payE.append(payI2);
+
+        const saveB = el("button", { textContent: "Save" });
+        const cancelB = el("button", { textContent: "Cancel", className: "secondary" });
+
+        saveB.onclick = () => {
+          const draft = { name: nameI2.value, last4: last4I2.value, balance: balI2.value, apr: aprI2.value, pay: payI2.value };
+          const err = validate(draft);
+          if(err){ setMessage(err); return; }
+          items[idx] = {
+            ...it,
+            name: draft.name.trim(),
+            last4: cleanLast4(draft.last4),
+            balance: clampMoney(Number(draft.balance)),
+            apr: Number(draft.apr),
+            pay: clampMoney(Number(draft.pay))
+          };
+          save();
+          setMessage("");
+          render();
+          populateProjSelect();
+        };
+        cancelB.onclick = () => { setMessage(""); render(); };
+
+        grid.append(nameE, last4E, balE, aprE, payE, saveB, cancelB);
+        card.append(grid);
+      }
+
+      function removeItem(id){
+        items = items.filter(x=>x.id!==id);
+        save();
+        render();
+        populateProjSelect();
+        if(projCardSel.value === id){ clearChart(); }
+      }
+
+      function populateProjSelect(){
+        const sel = projCardSel;
+        const prev = sel.value;
+        sel.innerHTML = "";
+        if(items.length === 0){
+          const opt = el("option", { value:"", textContent:"— no cards —" });
+          sel.append(opt);
+          sel.disabled = true;
+          plotBtn.disabled = true;
+        } else {
+          items.forEach((it) => sel.append(el("option", { value: it.id, textContent: it.name })));
+          sel.disabled = false;
+          plotBtn.disabled = false;
+          if(items.some(x => x.id === prev)) sel.value = prev; else sel.value = items[0].id;
+        }
+      }
+      function selectForProjection(id){
+        if(items.some(x=>x.id===id)) projCardSel.value = id;
+      }
+
+      /** Ticker grid **/
+      function getMonths(){ return Math.max(1, Math.min(360, Number(projMonthsI.value)||36)); }
+      function buildTickerGrid(){
+        const n = getMonths();
+        tickerGrid.innerHTML = "";
+        tickerSelected = new Set(Array.from(tickerSelected).filter(i => i>=1 && i<=n));
+        for(let i=1;i<=n;i++){
+          const chk = el("input", { type:"checkbox" });
+          chk.checked = tickerSelected.has(i);
+          chk.addEventListener("change", () => {
+            if(chk.checked) tickerSelected.add(i); else tickerSelected.delete(i);
+          });
+          const box = el("label", { className: "tick" }, chk, el("span", { textContent: String(i).padStart(2,'0') }));
+          tickerGrid.append(box);
+        }
+      }
+      function updateTickerUI(){
+        const boxes = tickerGrid.querySelectorAll("input[type=checkbox]");
+        boxes.forEach((b, idx) => { b.checked = tickerSelected.has(idx+1); });
+      }
+
+      /** Projection + Chart **/
+      function monthsBetween(d0, count){
+        const arr = [];
+        const base = new Date(d0);
+        for(let i=0;i<=count;i++){
+          const d = new Date(base);
+          d.setMonth(base.getMonth() + i);
+          arr.push(d);
+        }
+        return arr;
+      }
+      function projectWithPayments(balance0, aprPct, months, payMonthly, extraRecurring, tickerAmt, tickerSet){
+        const r = (aprPct/100)/12;
+        const values = [clampMoney(balance0)];
+        const interest = [0]; // month 0 has no interest yet
+        const payments = [0];
+        let b = balance0;
+        let paidOffAt = null;
+        for(let i=1;i<=months;i++){
+          const int = clampMoney(b * r);
+          b = b + int; // accrue interest
+          const extraThis = tickerSet.has(i) ? Number(tickerAmt)||0 : 0;
+          const p = clampMoney((Number(payMonthly)||0) + (Number(extraRecurring)||0) + extraThis);
+          b = clampMoney(b - p); // subtract payments
+          values.push(b);
+          interest.push(int);
+          payments.push(p);
+          if(paidOffAt === null && b <= 0) paidOffAt = i;
+        }
+        return { values, interest, payments, paidOffAt, r };
+      }
+      function plot(){
+        const id = projCardSel.value;
+        const card = items.find(x=>x.id===id);
+        if(!card){ clearChart(); chartMeta.textContent = "No card selected."; return; }
+        const startStr = projStartI.value || new Date().toISOString().slice(0,10);
+        const months = getMonths();
+        const apr = projAprI.value.trim() === "" ? (Number(card.apr)||0) : Number(projAprI.value);
+        const pay = projPayI.value.trim() === "" ? (Number(card.pay)||0) : Number(projPayI.value);
+        const extra = Number(projExtraI.value)||0;
+        const tickerAmt = Number(tickerAmtI.value)||0;
+
+        const { values, interest, payments, paidOffAt, r } = projectWithPayments(Number(card.balance)||0, apr, months, pay, extra, tickerAmt, tickerSelected);
+        const dates = monthsBetween(startStr, months);
+        lastChart = { dates, values, info: { interest, payments }, pad: null, points: [] };
+        drawChart();
+
+        // Break-even info (this month)
+        const int0 = Math.round((Number(card.balance)||0) * r * 100)/100;
+        const breakeven = int0;
+        const recurring = pay + extra;
+        const warn = recurring < breakeven;
+        projNote.innerHTML = `Break-even payment (this month): <b>${fmtUSD(breakeven)}</b>. Your current recurring payment (override or card + extra) is <b>${fmtUSD(recurring)}</b>${warn ? ' <span class="warn">(below break-even → line rises)</span>' : ' (above break-even → line declines)'}.`;
+
+        const end = values[values.length-1];
+        const payoffTxt = paidOffAt ? ` • Paid off in <b>${paidOffAt}</b> month(s)` : (end>0 ? " • Not fully paid off" : "");
+        chartMeta.innerHTML =
+          `Projection from <b>${startStr}</b> over <b>${months}</b> month(s). ` +
+          `APR: <b>${apr.toFixed(2)}%</b>, Payment: <b>${fmtUSD(pay)}</b>/mo` +
+          (extra>0 ? ` + Extra recurring <b>${fmtUSD(extra)}</b>/mo` : "") +
+          (tickerSelected.size>0 && tickerAmt>0 ? ` + ${tickerSelected.size} ticker(s) × <b>${fmtUSD(tickerAmt)}</b>` : "") +
+          `.` + payoffTxt;
+      }
+      function clearChart(){
+        const ctx = chartCanvas.getContext("2d");
+        const rect = chartCanvas.getBoundingClientRect();
+        ctx.clearRect(0,0,rect.width, rect.height);
+        tooltip.style.display = "none";
+        chartMeta.textContent = "Choose a card and click Plot to see payoff projection with payments.";
+        projNote.textContent = "";
+        lastChart = null;
+      }
+      function drawChart(hoverIdx = null){
+        const ctx = chartCanvas.getContext("2d");
+        const dpr = window.devicePixelRatio || 1;
+        const rect = chartCanvas.getBoundingClientRect();
+        chartCanvas.width = Math.floor(rect.width * dpr);
+        chartCanvas.height = Math.floor(rect.height * dpr);
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0,0,rect.width, rect.height);
+
+        // background frame
+        ctx.strokeStyle = "#243049";
+        ctx.strokeRect(10.5, 10.5, rect.width-21, rect.height-21);
+
+        if(!lastChart){ return; }
+        const dates = lastChart.dates;
+        const values = lastChart.values;
+
+        // Layout with y-axis starting at zero in the corner
+        const pad = { l: 64, r: 18, t: 14, b: 44 };
+        const W = rect.width, H = rect.height;
+        const innerW = W - pad.l - pad.r;
+        const innerH = H - pad.t - pad.b;
+
+        // Scales: y0 fixed at 0
+        const maxY = Math.max(...values, 1); // avoid zero-range
+        const y0 = 0;
+        const y1 = maxY * 1.05; // headroom
+        const xN = Math.max(1, values.length - 1);
+        const xAt = (i) => pad.l + (i / xN) * innerW;
+        const yAt = (v) => pad.t + innerH - ((v - y0) / (y1 - y0)) * innerH;
+
+        lastChart.pad = pad;
+        lastChart.points = values.map((v,i)=>({ x: xAt(i), y: yAt(v), idx:i }));
+
+        // Grid
+        ctx.strokeStyle = "rgba(26,39,64,0.9)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        const yTicks = 4;
+        for(let t=0;t<=yTicks;t++){
+          const yv = y0 + (t/yTicks)*(y1-y0);
+          const y = pad.t + (t/yTicks) * innerH + 0.5;
+          ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y);
+        }
+        const xTicks = Math.min(12, xN);
+        for(let t=0;t<=xTicks;t++){
+          const x = pad.l + (t/xTicks) * innerW + 0.5;
+          ctx.moveTo(x, pad.t); ctx.lineTo(x, H - pad.b);
+        }
+        ctx.stroke();
+
+        // Axes: origin at bottom-left (0,0)
+        ctx.strokeStyle = "#2c3a5a";
+        ctx.beginPath();
+        ctx.moveTo(pad.l+0.5, pad.t); ctx.lineTo(pad.l+0.5, H - pad.b); // Y axis at left
+        ctx.moveTo(pad.l, H - pad.b+0.5); ctx.lineTo(W - pad.r, H - pad.b+0.5); // X axis at bottom
+        ctx.stroke();
+
+        // Emphasize zero baseline
+        ctx.strokeStyle = "#6f84c0";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5,4]);
+        const zeroY = yAt(0);
+        ctx.beginPath(); ctx.moveTo(pad.l, zeroY+0.5); ctx.lineTo(W - pad.r, zeroY+0.5); ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Labels
+        ctx.fillStyle = "#8ea0c6";
+        ctx.font = "12px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+        // Y labels starting at 0
+        for(let t=0;t<=yTicks;t++){
+          const yv = y0 + (t/yTicks)*(y1-y0);
+          const y = pad.t + (t/yTicks) * innerH;
+          ctx.fillText(fmtUSD(yv), 8, y+4);
+        }
+        // X labels (months)
+        const monthFmt = (d)=>{
+          const m = d.toLocaleDateString(undefined, { month:"short"});
+          const y = String(d.getFullYear()).slice(-2);
+          return `${m} '${y}`;
+        };
+        const step = Math.max(1, Math.ceil(xN / 6));
+        for(let i=0;i<=xN;i+=step){
+          const x = xAt(i);
+          const d = dates[i] || new Date();
+          const label = monthFmt(d);
+          const tw = ctx.measureText(label).width;
+          ctx.fillText(label, x - tw/2, H - 12);
+        }
+
+        // Line
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#4f7dff";
+        ctx.beginPath();
+        for(let i=0;i<values.length;i++){
+          const p = lastChart.points[i];
+          if(i===0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        }
+        ctx.stroke();
+
+        // Fill under line
+        const grad = ctx.createLinearGradient(0, pad.t, 0, H - pad.b);
+        grad.addColorStop(0, "rgba(79,125,255,.25)");
+        grad.addColorStop(1, "rgba(79,125,255,0)");
+        ctx.fillStyle = grad;
+        ctx.lineTo(pad.l + innerW, H - pad.b);
+        ctx.lineTo(pad.l, H - pad.b);
+        ctx.closePath();
+        ctx.fill();
+
+        // Markers at every point
+        ctx.fillStyle = "#c9d6ff";
+        for(const p of lastChart.points){
+          ctx.beginPath(); ctx.arc(p.x, p.y, 2, 0, Math.PI*2); ctx.fill();
+        }
+
+        // Hover highlight
+        if(typeof hoverIdx === "number" && hoverIdx >= 0 && hoverIdx < lastChart.points.length){
+          const p = lastChart.points[hoverIdx];
+          ctx.strokeStyle = "rgba(200,220,255,.5)";
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(p.x+0.5, pad.t); ctx.lineTo(p.x+0.5, H - pad.b); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(pad.l, p.y+0.5); ctx.lineTo(W - pad.r, p.y+0.5); ctx.stroke();
+
+          ctx.fillStyle = "#fff";
+          ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI*2); ctx.fill();
+        }
+      }
+
+      function onHover(ev){
+        if(!lastChart || !lastChart.points.length){ return; }
+        const rect = chartCanvas.getBoundingClientRect();
+        const mx = ev.clientX - rect.left;
+        const my = ev.clientY - rect.top;
+        // Find nearest point by X within threshold
+        let bestIdx = -1, bestDX = Infinity;
+        for(const p of lastChart.points){
+          const dx = Math.abs(p.x - mx);
+          if(dx < bestDX){ bestDX = dx; bestIdx = p.idx; }
+        }
+        const threshold = 12;
+        if(bestDX <= threshold){
+          // Show tooltip
+          const idx = bestIdx;
+          const date = lastChart.dates[idx];
+          const bal = lastChart.values[idx];
+          const int = lastChart.info.interest[idx] || 0;
+          const pay = lastChart.info.payments[idx] || 0;
+          tooltip.innerHTML = `
+            <div class="row"><span class="label">Month</span><span>${idx}</span></div>
+            <div class="row"><span class="label">Date</span><span>${date.toLocaleDateString(undefined, { month:'short', year:'numeric' })}</span></div>
+            <div class="row"><span class="label">Balance</span><span><b>${fmtUSD(bal)}</b></span></div>
+            ${idx>0 ? `<div class="row"><span class="label">Interest</span><span>${fmtUSD(int)}</span></div>` : ``}
+            ${idx>0 ? `<div class="row"><span class="label">Payment</span><span>−${fmtUSD(pay)}</span></div>` : ``}
+          `;
+          const p = lastChart.points[idx];
+          tooltip.style.display = "block";
+          const tw = tooltip.offsetWidth || 200;
+          const th = tooltip.offsetHeight || 100;
+          let tx = p.x; let ty = p.y;
+          const wrapRect = chartCanvas.parentElement.getBoundingClientRect();
+          const leftBound = 12, rightBound = wrapRect.width - 12;
+          if(tx - tw/2 < leftBound) tx = leftBound + tw/2;
+          if(tx + tw/2 > rightBound) tx = rightBound - tw/2;
+          tooltip.style.left = `${tx}px`;
+          tooltip.style.top  = `${ty}px`;
+          drawChart(idx);
+        } else {
+          tooltip.style.display = "none";
+          drawChart();
+        }
+      }
+
+    })();
+  </script>
+</body>
+</html>
